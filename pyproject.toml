@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "research-pipeline"
+version = "0.1.0"
+description = "Local-first research corpus preparation and verification"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2,<3", "PyYAML>=6,<7", "pypdf>=5,<7", "tiktoken>=0.8,<1", "openai>=1.83,<4", "httpx>=0.25,<1", "docker>=7,<8", "filelock>=3.13,<4"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+rp = "pipeline.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"pipeline" = ["web_assets/*.html", "web_assets/*.css", "web_assets/*.js"]
+"pipeline.runtime" = ["prompts/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

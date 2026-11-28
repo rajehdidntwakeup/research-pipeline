@@ -1,0 +1,26 @@
+profile: literature-review
+question: >
+  What do the included sources report about learning outcomes, engagement, and study
+  design in game-based nursing education? Which measurements do the authors identify as missing?
+corpus:
+  paths: [corpus/classroom-a.pdf, corpus/classroom-b.pdf]
+corpus_notice: Both classroom studies are fictional software fixtures.
+output_dir: ../.rp
+providers:
+  local:
+    protocol: ollama
+    base_url: http://localhost:11434
+    model: qwen2.5:0.5b
+    max_output_tokens: 1000
+  astra:
+    model: gpt-6.2-astra
+    monthly_token_budget: 0
+orchestration: manual
+runner: docker
+replication_n: 5
+replication_n_local: 5
+hypothesis_hints:
+  - Learning outcome claims
+  - Engagement and retention
+  - Study design and measurement
+  - Explicit gaps in measurement

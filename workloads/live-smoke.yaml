@@ -1,0 +1,18 @@
+profile: literature-review
+corpus_notice: Both classroom studies are fictional software fixtures.
+question: Which learning outcomes and measurement gaps do the two studies report?
+corpus:
+  paths: [corpus/classroom-a.pdf, corpus/classroom-b.pdf]
+output_dir: ../.rp
+providers:
+  local:
+    model: qwen2.5:0.5b
+  astra:
+    model: gpt-6.2-astra
+    monthly_token_budget: 20000
+    max_output_tokens: 2000
+routing:
+  synthesis: [astra]
+replication_n: 3
+replication_n_local: 3
+runner: docker

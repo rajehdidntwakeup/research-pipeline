@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#132d42">
+  <title>Research workspace · Research Pipeline</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#overview">Skip to workspace</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#overview" aria-label="Research Pipeline home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>Research Pipeline</span>
+      </a>
+      <nav class="primary-nav" aria-label="Workspace sections">
+        <a href="#overview">Overview</a><a href="#history">Run history</a><a href="#evidence">Evidence</a>
+      </nav>
+      <span class="connection"><i aria-hidden="true"></i><span id="connection-status">Connecting</span></span>
+    </div>
+  </header>
+  <main id="overview" class="workspace" tabindex="-1">
+    <div class="masthead">
+      <div>
+        <h1>Research workspace</h1>
+        <p>Run literature reviews, check replication, and trace findings to their sources.</p>
+      </div>
+      <button class="primary-button" type="button" id="new-run"><span aria-hidden="true" class="plus-icon"></span>New run</button>
+    </div>
+    <div id="status-message" role="status" aria-live="polite"></div>
+    <div class="overview-grid">
+      <section class="trace-panel" aria-labelledby="trace-title">
+        <div class="trace-heading">
+          <span class="trace-icon" aria-hidden="true"><i></i></span>
+          <div><h2 id="trace-title">Replication profile</h2><span id="trace-caption">Waiting for run data</span></div>
+        </div>
+        <div class="plot-box"><canvas id="trace-chart" role="img" aria-label="Extracted findings across replication attempts"></canvas></div>
+        <div id="trace-legend" class="trace-legend" aria-label="Chart legend"></div>
+      </section>
+      <section class="metric-panel panel" aria-labelledby="metrics-heading">
+        <h2 id="metrics-heading" class="card-heading">Workspace totals</h2>
+        <dl class="metrics">
+          <div class="metric"><dt><span class="metric-icon icon-runs" aria-hidden="true"><i></i></span>Research runs</dt><dd id="metric-runs">—</dd></div>
+          <div class="metric"><dt><span class="metric-icon icon-attempts" aria-hidden="true"><i></i></span>Experiment attempts</dt><dd id="metric-attempts">—</dd></div>
+          <div class="metric"><dt><span class="metric-icon icon-citations" aria-hidden="true"><i></i></span>Verified citations</dt><dd id="metric-citations">—</dd></div>
+        </dl>
+      </section>
+    </div>
+    <div class="records-grid">
+      <section id="history" class="panel history-panel" aria-labelledby="history-heading">
+        <div class="section-heading"><h2 class="card-heading" id="history-heading">Run history</h2></div>
+        <div class="history-tools">
+          <label class="search-control"><span class="search-icon" aria-hidden="true"></span><span class="sr-only">Search runs</span>
+            <input id="run-search" type="search" placeholder="Search runs…" autocomplete="off"></label>
+          <label class="select-control"><span class="sr-only">Filter runs by mode</span><select id="run-filter">
+            <option value="all">All modes</option><option value="live">Live</option><option value="dry-run">Dry run</option>
+          </select></label>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Research run</th><th scope="col">Mode</th><th scope="col">Status</th><th scope="col">Started</th></tr></thead>
+          <tbody id="history-body"><tr><td colspan="4" class="empty">Loading runs…</td></tr></tbody>
+        </table></div>
+      </section>
+      <section id="evidence" class="panel evidence-panel" aria-labelledby="evidence-heading">
+        <div class="section-heading"><h2 class="card-heading" id="evidence-heading">Latest evidence</h2><span class="quote-mark" aria-hidden="true">“</span></div>
+        <div id="evidence-list" class="evidence-list"><p class="empty">Loading citations…</p></div>
+        <div class="evidence-footer"><button type="button" class="secondary-button" id="open-latest" disabled>Inspect latest run</button></div>
+      </section>
+    </div>
+    <noscript><p class="notice">Enable JavaScript to load runs and launch reviews.</p></noscript>
+  </main>
+  <dialog class="modal" id="new-run-dialog" aria-labelledby="new-run-title">
+    <div class="modal-header"><h2 id="new-run-title">New research run</h2>
+      <button class="close-button" type="button" data-close="new-run-dialog" aria-label="Close new run dialog">×</button>
+    </div>
+    <form id="new-run-form" class="run-form">
+      <label class="field"><span>Workload</span><span class="select-control"><select id="workload" required></select></span></label>
+      <label class="field"><span>Research question <small>Optional</small></span>
+        <textarea id="question" name="question" rows="3" placeholder="Use the question from the workload"></textarea></label>
+      <label class="field file-field"><span>Source files <small>Optional</small></span>
+        <input type="file" id="corpus-files" name="files" multiple accept=".pdf,.md,.txt,.csv" aria-describedby="source-help">
+        <small id="source-help">Use workload sources or choose up to 8 files (12 MB total).</small></label>
+      <fieldset class="mode-field"><legend>Execution mode</legend>
+        <label><input type="radio" name="mode" value="dry-run" checked><span><strong>Dry run</strong><small>Use deterministic fixtures. No model calls.</small></span></label>
+        <label><input type="radio" name="mode" value="live"><span><strong>Live</strong><small>Use a model and run experiments in Docker.</small></span></label>
+      </fieldset>
+      <div id="live-options" hidden>
+        <label class="field"><span>Model provider</span><span class="select-control"><select id="model-provider">
+          <option value="local">Local LLM</option><option value="astra">GPT-Astra (OpenAI)</option>
+        </select></span></label>
+        <div id="astra-options" hidden>
+          <label class="field"><span>OpenAI API key</span>
+            <input type="password" id="astra-key" autocomplete="off" spellcheck="false" maxlength="1024" disabled>
+            <small>Starting this run sends corpus excerpts to OpenAI. Your key stays in memory for this run.</small></label>
+          <label class="field"><span>Monthly token limit</span>
+            <input type="number" id="astra-cap" min="1" step="1" disabled>
+            <small>Counts Astra usage across this workspace. OpenAI API charges apply.</small></label>
+        </div>
+      </div>
+      <p class="form-error" id="new-run-error" role="alert"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close="new-run-dialog">Cancel</button>
+        <button class="primary-button" type="submit" id="start-run">Start run</button></div>
+    </form>
+  </dialog>
+  <dialog class="modal detail-modal" id="detail-dialog" aria-labelledby="detail-title">
+    <div class="modal-header"><div><h2 id="detail-title">Run details</h2><p id="detail-meta" class="subtext"></p></div>
+      <button class="close-button" type="button" data-close="detail-dialog" aria-label="Close run details">×</button></div>
+    <div id="detail-content" class="detail-content"></div>
+    <label class="field" id="resume-credentials" hidden><span>OpenAI API key</span>
+      <input id="resume-key" type="password" autocomplete="off" spellcheck="false" maxlength="1024" required>
+      <small>Re-enter your key to resume this GPT-Astra run with its saved token limit.</small></label>
+    <div class="modal-actions"><button class="secondary-button" type="button" id="detail-resume" hidden>Resume run</button>
+      <a class="primary-button" id="detail-download" download="report.md" hidden>Download report</a></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,12 @@
+corpus:
+  paths: [corpus]
+question: Which outcomes did the example study measure?
+output_dir: ../.rp
+provider: local
+providers:
+  local:
+    context_window: 32768
+    max_output_tokens: 4096
+context_budget_tokens: 600000
+prompt_reserve_tokens: 512
+counting: utf8_bytes

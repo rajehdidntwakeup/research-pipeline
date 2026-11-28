@@ -1,0 +1,671 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>rp · Research Pipeline Deck</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- Layout concept: presenter slide deck, one slide at a time, keyboard + button nav,
+     per-slide speaking time, progress rail. Dark-only editorial look: research-paper
+     serif for display, terminal mono for artifacts/verdicts. -->
+<style>
+  :root {
+    /* Palette: warm graphite paper, ink text, amber = accent/attention,
+       green = verified, red = failed/obstacle. */
+    --bg: #14120e;
+    --bg-raised: #1e1b15;
+    --fg: #ece6d9;
+    --fg-dim: #a89f8d;
+    --hairline: #3a352b;
+    --accent: #e0a33e;
+    --accent-soft: rgba(224, 163, 62, 0.14);
+    --ok: #6fbf95;
+    --fail: #e0705c;
+    --code: #d7cfc0;
+    color-scheme: dark;
+    /* Type roles */
+    --display: 'Fraunces', Georgia, serif;
+    --body: 'Inter', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--body);
+    font-size: 15px;
+    line-height: 1.55;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    overflow: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--bg);
+    z-index: 20;
+  }
+  ::selection { background: var(--accent-soft); }
+
+  /* ---------- deck frame ---------- */
+  .deck {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+  .stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    padding-block: clamp(20px, 4vh, 44px) 24px;
+    display: none;
+  }
+  .slide.active { display: block; }
+  .slide .inner { max-width: 880px; }
+
+  /* ---------- shared slide elements ---------- */
+  .kicker {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+  }
+  .kicker .stage-no { color: var(--fg-dim); }
+  h1 {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: clamp(34px, 6vw, 62px);
+    line-height: 1.06;
+    letter-spacing: -0.015em;
+    margin: 0 0 18px;
+    text-wrap: balance;
+  }
+  h2 {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: clamp(26px, 4.4vw, 40px);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    margin: 0 0 22px;
+    text-wrap: balance;
+  }
+  h2 .u { color: var(--accent); font-style: italic; font-weight: 500; }
+  p { margin: 0 0 14px; max-width: 62ch; color: var(--fg); }
+  p.lead { font-size: clamp(17px, 2.4vw, 21px); color: var(--fg-dim); max-width: 58ch; }
+  .dim { color: var(--fg-dim); }
+  strong { font-weight: 600; }
+  .mono { font-family: var(--mono); font-size: 0.92em; }
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: var(--bg-raised);
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
+  .hl { color: var(--accent); }
+
+  /* cards / panels */
+  .grid {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    margin: 18px 0;
+  }
+  .card {
+    background: var(--bg-raised);
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 14px 16px;
+    min-width: 0;
+  }
+  .card .t {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    margin: 0 0 8px;
+  }
+  .card p { margin: 0; font-size: 14px; color: var(--fg); }
+  .card .big {
+    font-family: var(--display);
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1;
+    margin: 2px 0 8px;
+    color: var(--fg);
+  }
+  .card .big .u { color: var(--accent); }
+
+  /* quote block */
+  .thesis {
+    border-left: 3px solid var(--accent);
+    padding: 6px 0 6px 18px;
+    margin: 22px 0;
+  }
+  .thesis .q {
+    font-family: var(--display);
+    font-size: clamp(21px, 3.2vw, 30px);
+    font-weight: 500;
+    font-style: italic;
+    line-height: 1.25;
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+  .thesis .a { color: var(--fg-dim); font-size: 13px; }
+
+  /* code / artifact blocks */
+  pre {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    background: var(--bg-raised);
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    margin: 16px 0;
+    color: var(--code);
+  }
+  pre .c { color: var(--fg-dim); }
+  pre .k { color: var(--accent); }
+  pre .s { color: var(--ok); }
+  pre .e { color: var(--fail); }
+
+  /* tables */
+  .tw { overflow-x: auto; margin: 16px 0; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13.5px;
+    min-width: 540px;
+  }
+  th {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    text-align: left;
+    padding: 8px 12px 8px 0;
+    border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  td {
+    padding: 9px 12px 9px 0;
+    border-bottom: 1px solid var(--hairline);
+    vertical-align: top;
+    min-width: 0;
+  }
+  td:last-child, th:last-child { padding-right: 0; }
+
+  /* stage rows (slide 4) */
+  .rows { margin: 16px 0; }
+  .row {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .row:last-child { border-bottom: none; }
+  .rt {
+    flex: 0 0 280px;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--fg-dim);
+    text-wrap: balance;
+  }
+  .rd { flex: 1 1 0; min-width: 0; font-size: 13.5px; }
+
+  /* verdict chips */
+  .chip {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    border: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+  .chip.fail { color: var(--fail); border-color: color-mix(in srgb, var(--fail) 45%, transparent); }
+  .chip.warn { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  /* pipeline diagram */
+  .flow {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin: 20px 0;
+  }
+  .flow .node {
+    flex: 1 1 130px;
+    min-width: 0;
+    background: var(--bg-raised);
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 12px 12px 10px;
+    position: relative;
+  }
+  .flow .node.product { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
+  .flow .node .n {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--fg-dim);
+    margin-bottom: 5px;
+  }
+  .flow .node .name {
+    font-family: var(--display);
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .flow .node.product .name { color: var(--accent); }
+  .flow .node .d { font-size: 12px; color: var(--fg-dim); line-height: 1.45; }
+  .flow .arr {
+    align-self: center;
+    color: var(--fg-dim);
+    font-family: var(--mono);
+    flex: 0 0 auto;
+  }
+
+  /* footer controls */
+  .rail {
+    flex: 0 0 auto;
+    border-top: 1px solid var(--hairline);
+    padding-block: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .rail .count {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rail .count b { color: var(--fg); font-weight: 500; }
+  .dots { display: flex; gap: 6px; flex: 1; min-width: 0; flex-wrap: wrap; }
+  .dots button {
+    width: 22px; height: 6px;
+    border-radius: 3px;
+    border: none;
+    background: var(--hairline);
+    cursor: pointer;
+    padding: 0;
+  }
+  .dots button.on { background: var(--accent); }
+  .dots button:hover { background: var(--fg-dim); }
+  .dots button.on:hover { background: var(--accent); }
+  .rail .time {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .navbtns { display: flex; gap: 8px; }
+  .navbtns button {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--bg-raised);
+    color: var(--fg);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    padding: 5px 12px;
+    cursor: pointer;
+  }
+  .navbtns button:hover { border-color: var(--accent); color: var(--accent); }
+  .progress {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.25s;
+    z-index: 30;
+  }
+  @media (max-width: 640px) {
+    .row { flex-direction: column; gap: 4px; }
+    .rt { flex-basis: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress { transition: none; }
+  }
+  .footer-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--fg-dim);
+    margin-top: 26px;
+    letter-spacing: 0.04em;
+  }
+  ul.tight { margin: 12px 0; padding-left: 20px; max-width: 62ch; }
+  ul.tight li { margin-bottom: 8px; }
+  ul.tight li::marker { color: var(--accent); }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<div class="progress" id="prog"></div>
+<div class="deck">
+  <div class="stage" id="stage">
+
+  <!-- 1 · TITLE -->
+  <section class="slide" data-time="0:30">
+    <div class="inner">
+      <p class="kicker">Autonomous research pipeline · seminar presentation</p>
+      <h1>Generation is commodity.<br>Verification is <span class="hl">the product</span>.</h1>
+      <p class="lead"><span class="mono">rp</span> is an autonomous research pipeline. It ingests a corpus, decomposes a research question into bounded hypotheses, runs real experiments in a sandbox, writes a cited report, then tries to prove itself wrong.</p>
+      <div class="grid" style="margin-top:28px">
+        <div class="card"><p class="t">Two run modes</p><p>Astra API for full-quality runs; offline local LLM as the backup. Zero-API end-to-end is a first-class mode, not an error path.</p></div>
+        <div class="card"><p class="t">Reliability standard</p><p>pass<sup>5</sup>: no result ships on one good run. Five seeds minimum.</p></div>
+        <div class="card"><p class="t">Trust rule</p><p>Nothing is trusted because the model said so. Every stage emits checkable artifacts.</p></div>
+      </div>
+      <p class="footer-meta">~10 min · keyboard ← → to navigate</p>
+    </div>
+  </section>
+
+  <!-- 2 · PROBLEM -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">The problem</p>
+      <h2>An LLM can <span class="u">write</span> your research. Who <span class="u">checks</span> it?</h2>
+      <p class="lead">Frontier models are strong at science work: GPT-6.2 Astra scores 77.1% on Terminal-Bench-Science and first of 27 models on the Vals Science Index. But its documented failure modes are exactly the ones research cannot afford.</p>
+      <div class="grid">
+        <div class="card"><p class="t">Documented behavior</p><p class="big"><span class="u">~62%</span></p><p>Analyst tasks solved on <strong>all 5</strong> independent attempts (AA-AnalystAgent pass<sup>5</sup> metric). One good run proves almost nothing.</p></div>
+        <div class="card"><p class="t">Documented behavior</p><p class="big">2h</p><p>Long-task drift: output quality degrades roughly two hours into a single long task.</p></div>
+        <div class="card"><p class="t">Documented behavior</p><p class="big" style="color:var(--fail)">Silence</p><p>Blocker omission: the model under-reports obstacles (missing files, dead tools, failed searches).</p></div>
+      </div>
+      <p>And the deeper issue: a hallucinated citation looks identical to a real one, and prose numbers drift silently from computed numbers. <strong>Generation is cheap. Trust is what's scarce.</strong></p>
+    </div>
+  </section>
+
+  <!-- 3 · THESIS -->
+  <section class="slide" data-time="0:45">
+    <div class="inner">
+      <p class="kicker">The idea</p>
+      <h2>Build the checker, not a better <span class="u">writer</span></h2>
+      <div class="thesis">
+        <p class="q">"Every stage produces checkable artifacts. Nothing is trusted because the model said so."</p>
+        <p class="a">– the pipeline's mission statement</p>
+      </div>
+      <p>Three build constraints define the whole system:</p>
+      <ul class="tight">
+        <li><strong>Build-time ∞, runtime budgeted.</strong> Unlimited model access during development; deployed runs use the Astra API under a hard budget, with the offline local model as the backup that always completes.</li>
+        <li><strong>Zero-Astra must complete end-to-end.</strong> Local-only operation returns a declared quality-degradation report, never an error.</li>
+        <li><strong>Each known failure mode is a requirement</strong> with an implemented countermeasure, not a footnote.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 4 · PROVIDER LAYER -->
+  <section class="slide" data-time="1:30">
+    <div class="inner">
+      <p class="kicker">Constraint 1 · the access model</p>
+      <h2>Runs on the <span class="u">Astra API</span>. Backed by an offline model</h2>
+      <p class="lead">The pipeline connects to the GPT-6.2 Astra API for full-quality runs: free-form decomposition, richer synthesis, novel verification checks. When the API is unavailable, unaffordable, or the budget runs out, every stage falls back to an offline local LLM. Same pipeline, same artifacts, run still completes. No stage talks to a model directly; one provider layer routes every call along per-stage chains <span class="mono">primary → fallback</span>.</p>
+      <div class="rows">
+        <div class="row"><span class="rt">Corpus parsing, manifests, token counts</span><span class="rd"><strong>Pure code</strong>, any provider</span></div>
+        <div class="row"><span class="rt">Decomposition into briefs</span><span class="rd">Offline: slot-filling templates · Astra: free-form · fallback: template, zero LLM</span></div>
+        <div class="row"><span class="rt">Experiment code</span><span class="rd">Offline: gated by validators · Astra: after repeated validator failures</span></div>
+        <div class="row"><span class="rt">Verify: recompute, consensus, ledger audit</span><span class="rd">Offline: adapts templates · Astra: novel checks · <strong>all pass/fail math in pure code</strong></span></div>
+      </div>
+      <div class="grid">
+        <div class="card"><p class="t">Two modes, one run</p><p><strong>Primary: the Astra API.</strong> Budgeted cloud access, spent only where it demonstrably changes outcomes. <strong>Backup: offline.</strong> An Ollama-compatible local model with schema-enforced output, no API key, no network. Switching between them is a config value, not a rewrite.</p></div>
+        <div class="card"><p class="t">Budget ledger</p><p>Hard monthly token cap. A stage that would exceed it <strong>degrades</strong> to local or template and records an obstacle. A run never fails because the budget ran out.</p></div>
+        <div class="card"><p class="t">Economics flip</p><p>pass<sup>5</sup> replication is expensive on a metered API and <strong>free on owned hardware</strong>. Offline runs raise replication to N=8; more repetition buys back weaker per-attempt quality.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · ARCHITECTURE -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">How it works · overview</p>
+      <h2>Five stages. The last one is the <span class="u">product</span></h2>
+      <div class="flow">
+        <div class="node"><p class="n">01</p><p class="name">Ingest</p><p class="d">Parse &amp; shard corpus, token accounting, cache-friendly stable prefix</p></div>
+        <div class="arr">→</div>
+        <div class="node"><p class="n">02</p><p class="name">Hypothesize</p><p class="d">Research question → bounded, non-overlapping subagent briefs</p></div>
+        <div class="arr">→</div>
+        <div class="node"><p class="n">03</p><p class="name">Experiment</p><p class="d">Code runs in a Docker sandbox, N seeds each, artifacts hash-registered</p></div>
+        <div class="arr">→</div>
+        <div class="node"><p class="n">04</p><p class="name">Synthesize</p><p class="d">Merge evidence, resolve conflicts, write cited report</p></div>
+        <div class="arr">→</div>
+        <div class="node product"><p class="n">05 · gates done</p><p class="name">Verify</p><p class="d">Consensus, recompute, citation traces, obstacle audit</p></div>
+      </div>
+      <div class="grid">
+        <div class="card"><p class="t">State</p><p>SQLite: runs, hypotheses, experiments, claims, token ledger, obstacle ledger. Every stage transition checkpoints: a crashed run <span class="mono">--resume</span>s from the last completed stage.</p></div>
+        <div class="card"><p class="t">Artifacts</p><p>Content-addressed files on disk, <span class="mono">sha256</span> names, plus full request/response transcripts. The audit reads raw transcripts, not summaries.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · INGEST -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">Stage 01 · Ingest</p>
+      <h2>Shard the corpus. Keep the <span class="u">page numbers</span></h2>
+      <ul class="tight">
+        <li><strong>Page-level parsing.</strong> PDFs → text with <span class="mono">[p. 12]</span> markers preserved, so every later claim can carry a page-level citation.</li>
+        <li><strong>Deliberate sharding.</strong> Corpus split to a token budget per request, sized from the <em>active provider's</em> descriptor. A local 32K model shards smaller and calls more, not bigger.</li>
+        <li><strong>Stable prefix ordering.</strong> System prompt → corpus shard → task instructions; per-run variables go <em>last</em>. This ordering maximizes cache hits: cached input is ~20× cheaper than uncached.</li>
+      </ul>
+      <pre><span class="c"># artifacts/manifest.json · every claim's provenance starts here</span>
+{
+  <span class="k">"example-study.md"</span>: { <span class="k">"tokens"</span>: 1840, <span class="k">"pages"</span>: 1, <span class="k">"sha256"</span>: <span class="s">"9f2c…"</span> },
+  <span class="k">"shards"</span>: [ { <span class="k">"id"</span>: 0, <span class="k">"files"</span>: [<span class="s">"example-study.md"</span>], <span class="k">"tokens"</span>: 1840 } ]
+}</pre>
+      <p class="dim">Pure code: this stage needs no LLM at all.</p>
+    </div>
+  </section>
+
+  <!-- 7 · HYPOTHESIZE -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">Stage 02 · Hypothesize</p>
+      <h2>One brief per hypothesis: <span class="u">bounded by code</span>, not by politeness</h2>
+      <p class="lead">The orchestrator decomposes the research question into briefs. Each brief is one question, names exactly which corpus files it may touch (<span class="mono">overlap_keys</span>), and states a checkable done-criterion.</p>
+      <div class="grid">
+        <div class="card"><p class="t">Mechanical overlap check</p><p>Two briefs sharing more than <span class="hl">25%</span> of overlap keys are merged or split before dispatch. The code performs this check, not the model.</p></div>
+        <div class="card"><p class="t">Cap on parallelism</p><p>Maximum <span class="hl">12</span> subagents. More parallelism correlates with the drift failure mode, a researched limit encoded as config.</p></div>
+        <div class="card"><p class="t">Orchestration modes</p><p><span class="mono">native</span>: subagent tree inside one request. <span class="mono">manual</span>: one call per brief, our code synthesizes. Manual is the feature-complete fallback because the beta schema moves.</p></div>
+      </div>
+      <pre><span class="c"># a brief's hard rules, from the orchestrator prompt:</span>
+<span class="e">- One hypothesis per brief. If a brief needs "and", split it.</span>
+<span class="e">- Never assign two briefs overlapping corpus slices.</span>
+<span class="e">- Report conflicts. Never silently pick a side.</span></pre>
+    </div>
+  </section>
+
+  <!-- 8 · EXPERIMENT -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">Stage 03 · Experiment</p>
+      <h2>Real code, really run, <span class="u">five times</span></h2>
+      <div class="grid">
+        <div class="card"><p class="t">Sandbox first</p><p>Docker container: no network, read-only input mount, CPU/memory caps, wall-clock limit, default 45 min, well inside the ~2-hour drift point.</p></div>
+        <div class="card"><p class="t">Determinism is the runner's</p><p><strong>Seeds are injected by the runner</strong>, never chosen by the model. Same code, five different seeds: attempt 1…5, all outputs kept.</p></div>
+        <div class="card"><p class="t">Findings as types, not prose</p><p>Every attempt must write a structured <span class="mono">result.json</span> with typed fields, exit codes, hash-registered artifacts. Catch-and-continue is forbidden; failures exit non-zero.</p></div>
+      </div>
+      <pre><span class="c"># what the verifier later demands of an attempt</span>
+{ <span class="k">"finding"</span>: <span class="s">"mean post-test gain vs control"</span>, <span class="k">"value"</span>: 0.41,
+  <span class="k">"evidence_path"</span>: <span class="s">"attempts/3/output.csv"</span>, <span class="k">"seed"</span>: 8841 }</pre>
+      <p>Every non-zero exit, timeout, or missing artifact is logged immediately as an obstacle with <span class="mono">detected_by: "runner"</span>.</p>
+    </div>
+  </section>
+
+  <!-- 9 · SYNTHESIZE -->
+  <section class="slide" data-time="0:45">
+    <div class="inner">
+      <p class="kicker">Stage 04 · Synthesize</p>
+      <h2>Cited or flagged. Conflicted, not <span class="u">averaged</span></h2>
+      <ul class="tight">
+        <li><strong>Citation enforcement.</strong> Every factual claim carries <span class="mono">[source_id, p. N]</span> or <span class="mono">[experiment_id, attempt]</span>. A claim with no reference is auto-flagged, never silently kept.</li>
+        <li><strong>Conflicts stay conflicts.</strong> Contradictory findings are reported as conflicting in a dedicated section. Averaging them away is how inconvenient data disappears.</li>
+        <li><strong>Numbers match or fail.</strong> Prose numbers must equal the computed numbers in <span class="mono">result.json</span>; the verifier re-checks this.</li>
+      </ul>
+      <pre>
+Evidence table · claim → source → status
+──────────────────────────────────────────────────────────
+"Gamification raised exam scores"   [study-a, p. 4]  <span class="s">verified</span>
+"No study measured retention at 6m" [gap, exp-2]     <span class="s">verified</span>
+"Engagement improved overall"       [study-b, p. 7]  <span class="e">conflict</span> vs study-a p. 9
+</pre>
+    </div>
+  </section>
+
+  <!-- 10 · VERIFY -->
+  <section class="slide" data-time="1:30">
+    <div class="inner">
+      <p class="kicker">Stage 05 · Verify: the product</p>
+      <h2>Four gates between the report and the word <span class="u">"done"</span></h2>
+      <div class="grid">
+        <div class="card"><p class="t">Gate 1 · Consensus</p><p>A finding counts as established only if it reproduces across <strong>all N seeds</strong> within tolerance (default 5% relative). Non-reproducers are marked <span class="chip warn">flaky</span> and downgraded <em>in the report text itself</em>.</p></div>
+        <div class="card"><p class="t">Gate 2 · Recompute</p><p>Every numeric claim is recomputed by independent verifier code reading the <strong>original inputs</strong>, not the experiment's stored results. Mismatch → <span class="chip fail">verified: false</span> + obstacle.</p></div>
+        <div class="card"><p class="t">Gate 3 · Trace</p><p>Every citation must resolve to a real corpus location that actually contains the claim's key terms. Untraceable → <span class="chip fail">unverified</span>, listed in limitations.</p></div>
+        <div class="card"><p class="t">Gate 4 · Ledger audit</p><p>Cross-checks stage transcripts against the obstacle ledger: non-zero exits, tool errors, "file not found" strings with no ledger row are caught, and each miss is itself an obstacle, <span class="mono">detected_by: "audit"</span>.</p></div>
+      </div>
+      <p>The run reaches <span class="chip ok">done</span> only with zero unverified numeric claims. Otherwise it ships as <span class="chip warn">done_with_findings</span>, and the report leads with what failed.</p>
+      <div class="thesis">
+        <p class="q">"You trust nothing, including the experiments that produced this report."</p>
+        <p class="a">– the verifier's prompt, first line of its job description</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 · FAILURE MODES -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">Design ledger</p>
+      <h2>Every documented failure mode, a required <span class="u">countermeasure</span></h2>
+      <div class="tw"><table>
+        <tr><th>Documented behavior</th><th>Countermeasure</th></tr>
+        <tr><td>Blocker omission: model stays silent about dead ends</td><td>Mandatory <span class="mono">## Obstacles</span> output block + mechanical runner detection + audit reconciliation</td></tr>
+        <tr><td>Long-run drift after ~2 hours</td><td>45-minute per-attempt caps, bounded briefs, per-attempt checkpoints</td></tr>
+        <tr><td>Background jobs stuck in <span class="mono">queued</span></td><td>Hard poll timeout → cancel → exactly one resubmit → fail loudly as obstacle</td></tr>
+        <tr><td>Single-run unreliability (pass<sup>5</sup> ≈ 62%)</td><td>Replication N=5 (N=8 local) · consensus math in pure code · variance table</td></tr>
+        <tr><td>Hallucinated references</td><td>Trace gate: citation must resolve to page content</td></tr>
+        <tr><td>Prose numbers drift from computed numbers</td><td>Deterministic recompute of every figure from original inputs</td></tr>
+        <tr><td>Model has no fine-tuning</td><td>All behavioral rules live in version-controlled prompt files</td></tr>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- 12 · HONEST LIMITS + STATUS -->
+  <section class="slide" data-time="1:00">
+    <div class="inner">
+      <p class="kicker">Closing · limits and what exists</p>
+      <h2>Reproducible is not <span class="u">correct</span></h2>
+      <p class="lead">The honest limits, stated up front:</p>
+      <ul class="tight">
+        <li><strong>pass<sup>5</sup> catches flakiness, not bias.</strong> All attempts share the same model and priors. A systematically wrong conclusion replicates confidently. The pipeline never gets sold as truth.</li>
+        <li><strong>Local has a quality ceiling.</strong> Template-bound decomposition bounds what local-only runs can discover. Routing and extra replication mitigate it; they don't remove it.</li>
+        <li><strong>Verification is the hard 80%.</strong> The audit layer is where most engineering effort lands, and it compounds: each run's obstacle ledger makes the next run's audits sharper.</li>
+      </ul>
+      <div class="grid">
+        <div class="card"><p class="t">Built and tested</p><p>CLI (<span class="mono">rp ingest / plan / run / verify / report</span>), SQLite checkpointing, Docker runner, Ollama adapter with schema-enforced output, dry-run mode, web dashboard, offline test suite with failure-injection (<span class="mono">--resume</span> after a kill).</p></div>
+        <div class="card"><p class="t">Acceptance bar</p><p>A zero-budget run must complete end-to-end, degraded stages declared, budget never exceeded, and a report with one untraceable citation must <strong>fail the gate</strong>.</p></div>
+      </div>
+      <div class="thesis">
+        <p class="q">"A flattering unverified number is worse than a boring verified one."</p>
+        <p class="a">– the verifier's prompt</p>
+      </div>
+    </div>
+  </section>
+
+  </div>
+
+  <div class="rail">
+    <span class="count"><b id="cur">1</b> / <span id="total">12</span></span>
+    <div class="dots" id="dots"></div>
+    <span class="time" id="timer">0:00</span>
+    <div class="navbtns">
+      <button id="prev" aria-label="Previous slide">←</button>
+      <button id="next" aria-label="Next slide">→</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dots = document.getElementById('dots');
+  var cur = document.getElementById('cur');
+  var total = document.getElementById('total');
+  var prog = document.getElementById('prog');
+  var timer = document.getElementById('timer');
+  var i = 0;
+  total.textContent = slides.length;
+
+  slides.forEach(function (_, n) {
+    var b = document.createElement('button');
+    b.setAttribute('aria-label', 'Slide ' + (n + 1));
+    b.addEventListener('click', function () { go(n); });
+    dots.appendChild(b);
+  });
+
+  function pad(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+
+  var t0 = Date.now();
+  setInterval(function () {
+    timer.textContent = pad(Math.floor((Date.now() - t0) / 1000));
+  }, 1000);
+
+  function go(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) { s.classList.toggle('active', k === i); });
+    Array.prototype.forEach.call(dots.children, function (d, k) {
+      d.classList.toggle('on', k === i);
+    });
+    cur.textContent = i + 1;
+    prog.style.width = ((i + 1) / slides.length * 100) + '%';
+    try { history.replaceState(null, '', '#slide-' + (i + 1)); } catch (e) {}
+  }
+
+  document.getElementById('prev').addEventListener('click', function () { go(i - 1); });
+  document.getElementById('next').addEventListener('click', function () { go(i + 1); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { go(i + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { go(i - 1); e.preventDefault(); }
+    else if (e.key === 'Home') { go(0); e.preventDefault(); }
+    else if (e.key === 'End') { go(slides.length - 1); e.preventDefault(); }
+  });
+
+  // simple swipe
+  var tx = null;
+  document.addEventListener('touchstart', function (e) { tx = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (tx === null) return;
+    var dx = e.changedTouches[0].clientX - tx;
+    if (Math.abs(dx) > 60) go(i + (dx < 0 ? 1 : -1));
+    tx = null;
+  }, { passive: true });
+
+  // hash routing (#slide-3)
+  var m = /^#slide-(\d+)$/.exec(location.hash);
+  go(m ? parseInt(m[1], 10) - 1 : 0);
+  window.addEventListener('hashchange', function () {
+    var m2 = /^#slide-(\d+)$/.exec(location.hash);
+    if (m2) go(parseInt(m2[1], 10) - 1);
+  });
+})();
+</script>
