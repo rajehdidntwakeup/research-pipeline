@@ -19,6 +19,13 @@ To rebuild both Windows executables from their C# source, run `.\scripts\build-w
 
 Choose **New run** to select a workload and optionally enter a question or upload sources. **Dry run** uses the deterministic extractor. For a live run, choose **Live → Model provider**. Both choices use Docker for experiments.
 
+A run can take a **main document** plus the **referenced documents** it cites (40 files and 100 MB in total). The research question stays a separate field and is unchanged. When a main document is present:
+
+- Every review brief reads the main document. In a live run the orchestrator also receives each uploaded reference's title and the sentences in the main document that cite it, and adds a reference to a brief only where that evidence supports the brief's question. Without a model, each brief reads every source.
+- The pipeline locates the reference list (`References`, `Bibliography`, or `Works cited`), splits it into entries, and matches each entry to an uploaded file by title similarity, web address, DOI, or arXiv identifier. The run report and the run details list works that are **cited but not uploaded** and files that are **uploaded but not matched** to any entry.
+
+The matching is a heuristic. Extracted PDFs, abbreviated author lists, and unusual citation styles can leave an entry or a file unmatched, so check both lists before relying on them. If no reference-list heading is found, the check is skipped and the report says so.
+
 - **Local LLM** uses the workload’s local model, including Ollama, with a zero Astra budget.
 - **GPT-Astra (OpenAI)** sends corpus excerpts to OpenAI using the key you enter. Set a monthly token limit before starting. The limit counts Astra usage across this workspace, and a positive workload cap sets the maximum you can choose. The dashboard keeps the key in memory for this run. Enter it again to resume.
 
@@ -56,6 +63,7 @@ Start from `workloads/literature-review.yaml`.
 | --- | --- |
 | `question`, `hypothesis_hints`, `max_subagents` | Guide and bound decomposition within the literature-review profile. |
 | `corpus.paths`, `corpus.dataset_dir` | Select files and folders. Relative paths resolve from the YAML file. `corpus_notice` labels fixture or restricted data in the report. |
+| `corpus.main_path` | Optional main document (file or folder) whose bibliography names the other sources. It is labelled `main` in the manifest and anchors every brief. |
 | `providers.local` | Set the protocol (`ollama` or `openai`), base URL, model, context window, output cap, JSON-schema capability, and thinking-model flag. Existing workloads default to `openai`. |
 | `providers.astra.monthly_token_budget` | Set the premium token cap shared by all runs under the same output directory. Default is zero. |
 | `routing` | Choose ordered provider lists for `decompose`, `extraction`, `experiment_code`, and `synthesis`. The default tries local, then budgeted Astra, then a deterministic profile template. |

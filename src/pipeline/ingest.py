@@ -35,16 +35,19 @@ def token_counter(method: str) -> Callable[[str], int]:
     return lambda value: len(encoding.encode_ordinary(value))
 
 
-def source_files(config: IngestConfig) -> Iterator[tuple[str, Path]]:
-    roots = list(config.corpus.paths)
+def source_files(config: IngestConfig) -> Iterator[tuple[str, Path, str]]:
+    roots = [(root, "reference") for root in config.corpus.paths]
     if config.corpus.dataset_dir:
-        roots.append(config.corpus.dataset_dir)
+        roots.append((config.corpus.dataset_dir, "reference"))
+    if config.corpus.main_path:
+        # The main document sorts first, so it anchors the earliest shards.
+        roots.insert(0, (config.corpus.main_path, "main"))
     seen = set()
 
     def raise_walk_error(error: OSError):
         raise error
 
-    for index, root in enumerate(roots, start=1):
+    for index, (root, role) in enumerate(roots, start=1):
         if not root.exists():
             raise ValueError(f"Missing corpus input: {root}")
         if root.is_relative_to(config.output_dir):
@@ -67,7 +70,7 @@ def source_files(config: IngestConfig) -> Iterator[tuple[str, Path]]:
                 continue
             seen.add(path)
             name = path.relative_to(root).as_posix() if root.is_dir() else path.name
-            yield f"input-{index}/{name}", path
+            yield f"input-{index}/{name}", path, role
 
 
 def extract(raw: bytes, suffix: str) -> tuple[str, list[str]]:
@@ -124,7 +127,7 @@ def build_corpus(config: IngestConfig, stage: Path, run_id: str) -> dict:
             artifacts[relative] = {"path": relative, "sha256": digest, "kind": kind}
         return relative
 
-    for source_id, path in source_files(config):
+    for source_id, path, role in source_files(config):
         raw = path.read_bytes()
         original = store(raw, "originals", path.suffix.lower(), "original")
         value, issues = extract(raw, path.suffix.lower())
@@ -136,7 +139,7 @@ def build_corpus(config: IngestConfig, stage: Path, run_id: str) -> dict:
             documents[source_id] = value
             parsed = store(value.encode("utf-8"), "corpus", ".txt", "parsed")
         entries[source_id] = {"source_id": source_id, "original_path": original,
-                              "parsed_path": parsed, "tokens": tokens, "cumulative_tokens": total,
+                              "role": role, "parsed_path": parsed, "tokens": tokens, "cumulative_tokens": total,
                               "shards": [], "issues": issues}
     if not entries:
         raise ValueError("No supported corpus files found in the configured inputs")

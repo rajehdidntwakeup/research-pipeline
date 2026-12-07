@@ -383,6 +383,26 @@ def write_report(run: Path, config: IngestConfig, review: dict) -> Path:
                   "source pages. Historical attempts without a program received a traced-citation count.", ""])
     if review["mode"] == "dry-run":
         lines.extend(["This workload used the deterministic mock provider.", ""])
+    references = review.get("references")
+    if references:
+        count = references["entries"]
+        lines.extend(["## Reference coverage", "",
+                      f"Main document: `{_markdown(references['main_document'])}`. "
+                      + (f"Its bibliography starts on page {references['bibliography_page']} and has "
+                         f"{count} entries. {references['matched']} matched an uploaded file."
+                         if references["bibliography_found"] else
+                         "No reference-list heading was found, so cited works were not checked.")
+                      + " Matching compares titles, web addresses and document identifiers; review the "
+                        "lists below before relying on them.", ""])
+        missing = references["missing"]
+        if missing:
+            lines.extend([f"Cited but not uploaded ({len(missing)}):", ""])
+            lines.extend(f"- {_markdown(row['key'])} {_markdown(row['text'])}" for row in missing)
+            lines.append("")
+        unmatched = references["unmatched_uploads"]
+        if unmatched:
+            lines.extend([f"Uploaded but not matched to a bibliography entry ({len(unmatched)}): "
+                          + ", ".join(f"`{_markdown(source)}`" for source in unmatched) + ".", ""])
     lines.extend(["## Evidence by hypothesis", ""])
     for summary in review["variance"]:
         lines.extend([f"### {_markdown(summary['topic'])}", ""])

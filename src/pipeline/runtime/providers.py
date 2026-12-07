@@ -344,6 +344,15 @@ class Runtime:
         except openai.APIError as exc:
             raise JobError(f"Unable to retrieve accepted batch {job.id}: {exc}") from exc
 
+    def input_allowance(self, name: str) -> int:
+        """Largest serialized request, in bytes, that fits the configured input bound."""
+        provider = getattr(self.config.providers, name)
+        if name == "local":
+            cap = max(provider.max_output_tokens, 8192) if provider.is_thinking_model else provider.max_output_tokens
+            return min(provider.context_window // 2, provider.context_window - cap,
+                       self.config.context_budget_tokens)
+        return min(922000, self.config.context_budget_tokens)
+
     def _request(self, stage, name, system, prompt, schema, validator):
         provider = getattr(self.config.providers, name)
         json_schema = openai.pydantic_function_tool(schema)["function"]["parameters"]
@@ -369,10 +378,7 @@ class Runtime:
             if name == "local":
                 if not provider.supports_json_schema:
                     raise ProviderUnavailable("Local provider does not support schema enforcement")
-                if len(json.dumps(body, ensure_ascii=False).encode()) > min(
-                    provider.context_window // 2, provider.context_window - cap,
-                    self.config.context_budget_tokens
-                ):
+                if len(json.dumps(body, ensure_ascii=False).encode()) > self.input_allowance(name):
                     raise ProviderUnavailable("Local request exceeds conservative UTF-8 context allowance")
                 if provider.protocol == "ollama":
                     raw = _ollama_chat(provider, body)

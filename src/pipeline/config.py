@@ -10,7 +10,9 @@ class Settings(BaseModel):
 
 
 class Corpus(Settings):
-    paths: list[Path] = Field(default_factory=lambda: [Path("corpus")], min_length=1)
+    paths: list[Path] = Field(default_factory=lambda: [Path("corpus")])
+    # Optional anchor document (file or folder) whose bibliography names the other sources.
+    main_path: Path | None = None
     dataset_dir: Path | None = None
     requirements_file: Path | None = None
 
@@ -100,6 +102,8 @@ def load_config(path: Path) -> IngestConfig:
     config = IngestConfig.model_validate({} if data is None else data)
     base = path.resolve().parent
     config.corpus.paths = [(base / item).resolve() for item in config.corpus.paths]
+    if config.corpus.main_path is not None:
+        config.corpus.main_path = (base / config.corpus.main_path).resolve()
     if config.corpus.dataset_dir is not None:
         config.corpus.dataset_dir = (base / config.corpus.dataset_dir).resolve()
     if config.corpus.requirements_file is not None:

@@ -59,11 +59,39 @@ def deduplicate(slots: list[Slot]) -> list[Slot]:
     return merged
 
 
-def create_briefs(runtime, manifest: dict) -> list[dict]:
+ANCHOR_INSTRUCTIONS = ("Fill one slot per relevant topic. Use exact source IDs. Every brief reads "
+                       "main_document. Add to a brief only the references whose title or citing "
+                       "context supports its question.")
+CONTEXT_LIMIT = 24000
+
+
+def anchor_source(manifest: dict) -> str | None:
+    return next((row["source_id"] for row in manifest["documents"]
+                 if row.get("role") == "main" and row["parsed_path"]), None)
+
+
+def reference_context(reference_map: dict | None, budget: int) -> list[dict]:
+    """Describe uploaded references compactly enough for one decomposition request."""
+    rows = [{"source_id": row["source_id"], "title": row["title"],
+             "cited_on_pages": row["cited_on_pages"], "citing_context": list(row["citing_context"])}
+            for row in (reference_map or {}).get("references", [])]
+    while rows and len(json.dumps(rows, ensure_ascii=False).encode()) > budget:
+        longest = max(rows, key=lambda row: sum(len(item["text"]) for item in row["citing_context"]))
+        if longest["citing_context"]:
+            longest["citing_context"].pop()
+        else:
+            longest["title"] = longest["title"][:60].rstrip()
+            if len(longest["title"]) <= 60:
+                break
+    return rows
+
+
+def create_briefs(runtime, manifest: dict, reference_map: dict | None = None) -> list[dict]:
     config = runtime.config
     sources = [row["source_id"] for row in manifest["documents"] if row["parsed_path"]]
     if not sources:
         return []
+    anchor = anchor_source(manifest)
     templates = [Slot(topic=topic, question=question, keywords=keywords, source_ids=sources)
                  for topic, question, keywords in TOPICS[:config.max_subagents]]
     allowed_topics = {slot.topic for slot in templates}
@@ -76,14 +104,22 @@ def create_briefs(runtime, manifest: dict) -> list[dict]:
                 raise ValueError("Brief must identify a profile topic and research question")
             if not slot.source_ids or set(slot.source_ids) - set(sources):
                 raise ValueError("Brief named a missing source")
+            if anchor and anchor not in slot.source_ids:
+                raise ValueError(f"Every brief must read the main document {anchor}")
             if not slot.keywords or any(not word.strip() for word in slot.keywords):
                 raise ValueError("Each brief needs a nonempty search expression")
 
-    request = json.dumps({"source_ids": sources, "profile_topics": list(TOPICS),
-                          "instructions": "Fill one slot per relevant topic. Use exact source IDs.",
-                          "question": config.question, "hints": config.hypothesis_hints},
-                         ensure_ascii=False)
-    plan = runtime.generate("decompose", prompt_file("ORCHESTRATOR.md"), request, Plan,
+    request = {"source_ids": sources, "profile_topics": list(TOPICS),
+              "instructions": "Fill one slot per relevant topic. Use exact source IDs.",
+              "question": config.question, "hints": config.hypothesis_hints}
+    if anchor:
+        route = (getattr(config, "routing", {}) or {}).get("decompose", ["local", "astra"])
+        # Leave room for the system prompt, the response schema and the remaining fields.
+        allowance = CONTEXT_LIMIT if runtime.dry_run or not route else runtime.input_allowance(route[0])
+        request.update(main_document=anchor, instructions=ANCHOR_INSTRUCTIONS,
+                       references=reference_context(reference_map, max(0, allowance - 4000)))
+    plan = runtime.generate("decompose", prompt_file("ORCHESTRATOR.md"),
+                            json.dumps(request, ensure_ascii=False), Plan,
                             lambda: Plan(briefs=templates), validator=validate)
     validate(plan)
     use_local_repeats = config.providers.astra.monthly_token_budget == 0

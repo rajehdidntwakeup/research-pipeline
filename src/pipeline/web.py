@@ -24,7 +24,8 @@ from .workflow import execute
 
 
 RUN_ID = r"[0-9a-f]{32}"
-MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+MAX_UPLOAD_FILES = 40
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES * 4 // 3 + 65536
 ASSETS = Path(__file__).with_name("web_assets")
 STATIC = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -45,34 +46,54 @@ def read_db(run):
     return closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True, timeout=3))
 
 
+def decode_upload(item, names, total):
+    """Validate one uploaded file and return its name, bytes and running size total."""
+    if not isinstance(item, dict):
+        raise RequestError(400, "Invalid source file.")
+    name, encoded = item.get("name"), item.get("data")
+    if (not isinstance(name, str) or not 1 <= len(name) <= 180 or name != name.strip()
+            or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
+            or re.fullmatch(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", name, re.I)
+            or Path(name).suffix.lower() not in {".pdf", ".txt", ".md", ".csv"}
+            or name.casefold() in names):
+        raise RequestError(400, "Use distinct PDF, TXT, MD or CSV filenames without directory components.")
+    if not isinstance(encoded, str):
+        raise RequestError(400, "Source file content must be base64-encoded.")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise RequestError(400, f"Invalid file data for {name}.") from exc
+    total += len(data)
+    if total > MAX_UPLOAD_BYTES:
+        raise RequestError(413, f"Selected files exceed {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB in total.")
+    names.add(name.casefold())
+    return name, data, total
+
+
 def upload_files(files, directory):
-    if not isinstance(files, list) or not 1 <= len(files) <= 8:
-        raise RequestError(400, "Choose between one and eight source files.")
+    """Write up to the file limit of reference uploads. Returns their paths."""
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_UPLOAD_FILES:
+        raise RequestError(400, f"Choose between one and {MAX_UPLOAD_FILES} reference files.")
     paths, names, total = [], set(), 0
+    Path(directory).mkdir(parents=True, exist_ok=True)
     for item in files:
-        if not isinstance(item, dict):
-            raise RequestError(400, "Invalid source file.")
-        name, encoded = item.get("name"), item.get("data")
-        if (not isinstance(name, str) or not 1 <= len(name) <= 180 or name != name.strip()
-                or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
-                or re.fullmatch(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", name, re.I)
-                or Path(name).suffix.lower() not in {".pdf", ".txt", ".md", ".csv"}
-                or name.casefold() in names):
-            raise RequestError(400, "Use distinct PDF, TXT, MD or CSV filenames without directory components.")
-        if not isinstance(encoded, str):
-            raise RequestError(400, "Source file content must be base64-encoded.")
-        try:
-            data = base64.b64decode(encoded, validate=True)
-        except (ValueError, binascii.Error) as exc:
-            raise RequestError(400, f"Invalid file data for {name}.") from exc
-        total += len(data)
-        if total > MAX_UPLOAD_BYTES:
-            raise RequestError(413, "Selected files exceed 12 MiB in total.")
-        names.add(name.casefold())
+        name, data, total = decode_upload(item, names, total)
         path = Path(directory) / name
         path.write_bytes(data)
         paths.append(path)
     return paths
+
+
+def upload_main(item, references, directory):
+    """Write the single main document. It must not repeat a reference filename."""
+    names = {path.name.casefold() for path in references}
+    if len(references) + 1 > MAX_UPLOAD_FILES:
+        raise RequestError(400, f"Choose at most {MAX_UPLOAD_FILES} files in total, including the main document.")
+    name, data, _ = decode_upload(item, names, sum(path.stat().st_size for path in references))
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    path = Path(directory) / name
+    path.write_bytes(data)
+    return path
 
 
 def check_local_provider(provider):
@@ -183,7 +204,8 @@ class Workspace:
                            evidence=review.get("evidence", []), variance=review.get("variance", []),
                            limitations=review.get("limitations", []), counts=review.get("counts", {}),
                            degraded_stages=review.get("degraded_stages", []), sources=[r[0] for r in docs],
-                           obstacle_count=obstacle_count, budget=review.get("budget", {}))
+                           obstacle_count=obstacle_count, budget=review.get("budget", {}),
+                           references=review.get("references"))
         return summary
 
     def snapshot(self):
@@ -245,10 +267,19 @@ class Workspace:
             self.active = run_id or "ingesting"
         try:
             if run_id is None:
-                staging = TemporaryDirectory(prefix=".ui-corpus-", dir=self.root) if "files" in data else nullcontext()
+                main, files = data.get("main_file"), data.get("files")
+                if main is not None and not isinstance(main, dict):
+                    raise RequestError(400, "Invalid main document.")
+                uploaded = main is not None or files is not None
+                staging = TemporaryDirectory(prefix=".ui-corpus-", dir=self.root) if uploaded else nullcontext()
                 with staging as directory:
                     if directory is not None:
-                        config.corpus.paths = upload_files(data["files"], directory)
+                        references = upload_files(files, Path(directory) / "references") if files else []
+                        if not references and main is None:
+                            raise RequestError(400, "Choose at least one source file.")
+                        config.corpus.paths = references
+                        config.corpus.main_path = upload_main(main, references, Path(directory) / "main") if (
+                            main is not None) else None
                         config.corpus.dataset_dir = None
                         config.corpus.requirements_file = None
                         config.corpus_notice = ""

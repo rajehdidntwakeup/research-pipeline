@@ -229,6 +229,29 @@ async function refresh() {
   }
 }
 
+function renderReferences(content, references) {
+  content.append(node("h3", "detail-heading", "Reference coverage"));
+  const count = references.entries;
+  if (!references.bibliography_found) {
+    content.append(node("p", "detail-note",
+      "No reference list was found in the main document, so its cited works were not checked."));
+    return;
+  }
+  content.append(node("p", "detail-note",
+    `The main document cites ${count} works. ${references.matched} matched an uploaded file.`));
+  if (references.missing.length) {
+    content.append(node("p", "detail-note", `Cited but not uploaded (${references.missing.length}):`));
+    const list = node("ul", "detail-note");
+    list.append(...references.missing.map(row => node("li", "", `${row.key} ${row.text}`)));
+    content.append(list);
+  }
+  if (references.unmatched_uploads.length) {
+    content.append(node("p", "detail-note",
+      `Uploaded but not matched to a cited work (${references.unmatched_uploads.length}): `
+      + references.unmatched_uploads.map(source => source.split("/").pop()).join(", ")));
+  }
+}
+
 function renderDetail(detail) {
   byId("detail-title").textContent = titleOf(detail);
   byId("detail-meta").textContent = `${detail.id.slice(0, 8)} · ${dateOf(detail.started_at)} · ${modeLabel(detail)} · ${displayStatus[detail.status] || detail.status}`;
@@ -241,6 +264,7 @@ function renderDetail(detail) {
   content.replaceChildren(stats);
   if (detail.corpus_notice) content.append(node("p", "corpus-notice", detail.corpus_notice));
   if (detail.error) content.append(node("p", "detail-note", detail.error));
+  if (detail.references) renderReferences(content, detail.references);
   if (detail.degraded_stages?.length) content.append(node("p", "detail-note", "Template fallback: " + detail.degraded_stages.join(", ")));
   const evidence = distinctEvidence(detail);
   content.append(node("h3", "detail-heading", "Verified evidence"));
@@ -327,9 +351,11 @@ byId("new-run-form").addEventListener("submit", async event => {
   submit.textContent = "Starting…";
   byId("new-run-error").textContent = "";
   try {
+    const main = byId("main-file").files[0];
     const files = [...byId("corpus-files").files];
-    if (files.length > 8 || files.reduce((sum, f) => sum + f.size, 0) > 12 * 1024 * 1024)
-      throw new Error("Choose up to 8 files totalling 12 MiB or less.");
+    const total = files.reduce((sum, f) => sum + f.size, 0) + (main?.size || 0);
+    if (files.length + (main ? 1 : 0) > 40 || total > 100 * 1024 * 1024)
+      throw new Error("Choose up to 40 files totalling 100 MB or less.");
     const payload = {workload: byId("workload").value, question: byId("question").value.trim(),
       mode: new FormData(event.target).get("mode")};
     if (payload.mode === "live") {
@@ -339,6 +365,7 @@ byId("new-run-form").addEventListener("submit", async event => {
         payload.monthly_token_budget = byId("astra-cap").valueAsNumber;
       }
     }
+    if (main) payload.main_file = await encodeFile(main);
     if (files.length) payload.files = await Promise.all(files.map(encodeFile));
     const run = await api("/api/runs", payload);
     byId("new-run-dialog").close(); event.target.reset();

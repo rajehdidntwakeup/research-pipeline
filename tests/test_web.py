@@ -98,6 +98,32 @@ class WebTests(unittest.TestCase):
         self.assertEqual(resumed["attempts"], 4)
         self.assertFalse(resumed["can_resume"])
 
+    def test_main_document_and_references_upload(self):
+        main = b"# Review\n\nScores improved [1].\n\n## References\n\n[1] Smith, J. (2020). Exam score gains.\n[2] Lee, K. (2019). Attendance."
+        reference = b"Exam Score Gains\nSmith 2020\n"
+        def upload(name, content):
+            return {"name": name, "data": base64.b64encode(content).decode()}
+        code, job = self.request("POST", "/api/runs", {"workload": "review.yaml", "mode": "dry-run",
+            "main_file": upload("main.md", main), "files": [upload("smith.md", reference)]})
+        self.assertEqual(code, 202, job)
+        detail = self.completed(job["id"])
+        self.assertEqual(detail["status"], "done", detail)
+        manifest = json.loads((self.root / ".rp/runs" / job["id"] / "artifacts/manifest.json").read_bytes())
+        self.assertEqual([(d["source_id"], d["role"]) for d in manifest["documents"]],
+                         [("input-1/main.md", "main"), ("input-2/smith.md", "reference")])
+        coverage = detail["references"]
+        self.assertEqual((coverage["entries"], coverage["matched"]), (2, 1))
+        self.assertEqual([row["key"] for row in coverage["missing"]], ["[2]"])
+        report = self.request("GET", "/api/runs/" + job["id"] + "/report")[1]
+        self.assertIn("## Reference coverage", report)
+        self.assertIn("Lee, K. (2019). Attendance.", report)
+        self.assertEqual(list(self.root.glob(".ui-corpus-*")), [])
+        # Neither an empty list nor a main file alone may shadow the workload sources.
+        self.assertEqual(self.request("POST", "/api/runs", {"workload": "review.yaml", "mode": "dry-run",
+            "files": []})[0], 400)
+        self.assertEqual(self.request("POST", "/api/runs", {"workload": "review.yaml", "mode": "dry-run",
+            "main_file": upload("smith.md", reference), "files": [upload("SMITH.md", reference)]})[0], 400)
+
     def test_resume_tracks_external_lock_and_checkpoint_constraints(self):
         config = load_config(self.root / "workloads/review.yaml")
         config.output_dir = self.root / ".rp"

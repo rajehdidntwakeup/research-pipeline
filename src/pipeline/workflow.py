@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from .config import IngestConfig
 from .planning import create_briefs, pages_for, prompt_file
+from .references import build_reference_map
 from .runtime.extraction import assist
 from .runtime.providers import Runtime
 from .runtime.runner import generate_program, run_attempt
@@ -68,10 +69,23 @@ def saved_briefs(conn, run: Path) -> list[dict]:
         "SELECT brief FROM hypotheses WHERE run_id=? ORDER BY id", (run.name,))]
 
 
+def reference_coverage(conn, run: Path) -> dict | None:
+    relative = "artifacts/reference-map.json"
+    if not conn.execute("SELECT 1 FROM artifacts WHERE run_id=? AND path=?", (run.name, relative)).fetchone():
+        return None
+    return json.loads(checked_file(conn, run, relative).read_text(encoding="utf-8"))
+
+
 def plan_stage(conn, run: Path, runtime, manifest: dict):
     if conn.execute("SELECT 1 FROM stage_checkpoints WHERE run_id=? AND stage='plan'", (run.name,)).fetchone():
         return saved_briefs(conn, run)
-    briefs = create_briefs(runtime, manifest)
+    references = build_reference_map(run, manifest)
+    if references is not None:
+        path = run / "artifacts" / "reference-map.json"
+        atomic_write(path, json.dumps(references, ensure_ascii=False, indent=2).encode("utf-8"))
+        with conn:
+            register(conn, run, path, "reference_map", "plan")
+    briefs = create_briefs(runtime, manifest, references)
     if briefs:
         supplementary = assist(runtime, manifest, briefs)
         for brief in briefs:
@@ -207,6 +221,7 @@ def execute(run: Path, command: str, dry_run: bool | None = None, *, astra_api_k
             review = verify(run, config, manifest, briefs)
             review["highlights"] = selected
         review["budget"] = runtime.budget_report()
+        review["references"] = reference_coverage(conn, run)
         path = write_report(run, config, review)
         with conn:
             checkpoint(conn, run, "verify", hashlib.sha256((run / "run-report.json").read_bytes()).hexdigest())

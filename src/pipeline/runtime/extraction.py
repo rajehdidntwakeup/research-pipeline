@@ -92,6 +92,9 @@ def assist(runtime, manifest: dict, briefs: list[dict]) -> dict[str, list[str]]:
              "keywords": b["keywords"]}
             for b in briefs if set(b["source_ids"]).intersection(shard["sources"])
         ]
+        if not scope:
+            # A reference that no brief reads needs no search terms.
+            continue
 
         def validate(batch: Selections):
             for passage in batch.passages:
